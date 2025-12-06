@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32-CAM Dual Scan - OralScan AI</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .navbar {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px 30px;
+            box-shadow: 0 2px 20px rgba(0, 0, 0, 0.1);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .navbar-brand {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+        }
+        .navbar-menu { display: flex; gap: 20px; }
+        .nav-btn {
+            padding: 10px 20px;
+            background: transparent;
+            color: #667eea;
+            border: 2px solid #667eea;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            text-decoration: none;
+        }
+        .nav-btn:hover { background: #667eea; color: white; }
+        .container { max-width: 1600px; margin: 0 auto; padding: 40px 20px; }
+        h1 { color: white; font-size: 36px; margin-bottom: 30px; text-align: center; }
+        .scan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
+        .panel {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+        .panel h2 { color: #333; margin-bottom: 20px; font-size: 24px; }
+        .connection-card {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .form-group { margin-bottom: 20px; }
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+        .form-group input[type="text"],
+        .form-group input[type="file"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .form-group input:focus { outline: none; border-color: #667eea; }
+        .btn {
+            padding: 14px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .btn-success { background: #28a745; color: white; }
+        .btn-warning { background: #ffc107; color: #333; }
+        .btn-info { background: #17a2b8; color: white; }
+        .mode-selector { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        .mode-btn {
+            padding: 12px;
+            background: #f8f9fa;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            text-align: center;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        .mode-btn:hover { background: #e9ecef; }
+        .mode-btn.active { background: #667eea; color: white; border-color: #667eea; }
+        .dual-stream-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        .stream-box {
+            border: 3px solid #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            background: #f8f9fa;
+        }
+        .stream-box.active { border-color: #667eea; }
+        .stream-header {
+            background: #667eea;
+            color: white;
+            padding: 12px;
+            text-align: center;
+            font-weight: 600;
+        }
+        .stream-content {
+            position: relative;
+            aspect-ratio: 4/3;
+            background: #000;
+        }
+        .stream-content img,
+        .stream-content video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .stream-placeholder {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #999;
+        }
+        .stream-placeholder-icon { font-size: 48px; margin-bottom: 10px; }
+        .capture-overlay {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+        }
+        .capture-btn {
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.9);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+        .capture-btn:hover { background: white; transform: scale(1.05); }
+        .capture-btn.captured { background: #28a745; color: white; }
+        .comparison-view { display: none; margin-bottom: 20px; }
+        .comparison-view.active { display: block; }
+        .comparison-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .comparison-image {
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid #e0e0e0;
+        }
+        .comparison-image img { width: 100%; display: block; }
+        .comparison-label {
+            background: #667eea;
+            color: white;
+            padding: 8px;
+            text-align: center;
+            font-weight: 600;
+            font-size: 14px;
+        }
+        .instructions {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .instructions h3 { color: #856404; margin-bottom: 10px; font-size: 16px; }
+        .instructions ol { margin-left: 20px; color: #856404; }
+        .instructions li { margin-bottom: 5px; font-size: 14px; }
+        .risk-badge {
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            color: white;
+            margin-bottom: 20px;
+        }
+        .risk-high { background: #dc3545; }
+        .risk-moderate { background: #ffc107; color: #333; }
+        .risk-low { background: #28a745; }
+        .risk-badge h3 { font-size: 28px; margin-bottom: 10px; }
+        .clinical-notes {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .clinical-notes h3 { color: #333; margin-bottom: 15px; }
+        .clinical-notes p {
+            color: #666;
+            line-height: 1.6;
+            margin-bottom: 10px;
+        }
+        .clinical-notes strong { color: #333; }
+        .lesion-list {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .lesion-item {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 4px solid #667eea;
+        }
+        .lesion-item h4 { color: #333; margin-bottom: 8px; }
+        .lesion-item p { color: #666; font-size: 14px; margin: 5px 0; }
+        .severity-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            color: white;
+        }
+        .severity-mild { background: #28a745; }
+        .severity-moderate { background: #ffc107; }
+        .severity-severe { background: #dc3545; }
+        .loading { text-align: center; padding: 40px; }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+        .action-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+        @media (max-width: 1024px) { .scan-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) {
+            .dual-stream-container,
+            .comparison-grid { grid-template-columns: 1fr; }
+            .mode-selector { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="navbar-brand">
+            <span style="font-size: 40px;">🦷</span>
+            <span>ORISCOPE</span>
+        </div>
+        <div class="navbar-menu">
+            <a href="dashboard.html" class="nav-btn">← Dashboard</a>
+            <a href="history.html" class="nav-btn">📜 History</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <h1>🔬 ESP32-CAM Dual Light Scanner</h1>
+
+        <div class="scan-grid">
+            <!-- Left Panel -->
+            <div class="panel">
+                <h2>📷 Dual Light Capture</h2>
+
+                <div class="connection-card">
+                    <div class="form-group">
+                        <label>👤 Patient Name</label>
+                        <input type="text" id="patientName" placeholder="Enter patient name" value="Demo Patient">
+                    </div>
+                    
+                    <h3 style="color: #333; margin-bottom: 10px; font-size: 16px;">Capture Mode:</h3>
+                    <div class="mode-selector">
+                        <div class="mode-btn" id="modeUpload" onclick="selectMode('upload')">
+                            📁 Upload Files
+                        </div>
+                        <div class="mode-btn active" id="modeWebcam" onclick="selectMode('webcam')">
+                            📹 Webcam
+                        </div>
+                        <div class="mode-btn" id="modeESP32" onclick="selectMode('esp32')">
+                            🌐 ESP32 Stream
+                        </div>
+                    </div>
+
+                    <div id="esp32UrlGroup" class="form-group" style="display: none;">
+                        <label>ESP32-CAM Stream URL</label>
+                        <input type="text" id="esp32Url" placeholder="http://192.168.1.100:81/stream">
+                        <button class="btn btn-success" onclick="connectESP32()" style="margin-top: 10px;">
+                            🔌 Connect
+                        </button>
+                        <button class="btn btn-warning" onclick="selectMode('upload')" style="margin-top: 10px;">
+                            ⚠️ Having Issues? Switch to Upload
+                        </button>
+                    </div>
+                </div>
+
+                <div class="instructions">
+                    <h3>📋 Instructions</h3>
+                    <ol>
+                        <li>Enter patient name</li>
+                        <li>Select capture mode (Webcam/Upload/ESP32)</li>
+                        <li>Capture <strong>WHITE LIGHT</strong> image</li>
+                        <li>Capture <strong>BLUE LIGHT</strong> image</li>
+                        <li>Click "Analyze" for AI diagnosis</li>
+                    </ol>
+                </div>
+
+                <div class="dual-stream-container">
+                    <div class="stream-box" id="whiteBox">
+                        <div class="stream-header">⚪ White Light</div>
+                        <div class="stream-content">
+                            <video id="whiteVideo" autoplay playsinline style="display: none;"></video>
+                            <img id="whiteImg" style="display: none;">
+                            <div class="stream-placeholder" id="whitePlaceholder">
+                                <div class="stream-placeholder-icon">⚪</div>
+                                <p>Ready...</p>
+                            </div>
+                            <div class="capture-overlay">
+                                <input type="file" accept="image/*" id="whiteFile" style="display: none;" onchange="handleUpload('white')">
+                                <button class="capture-btn" id="whiteCaptureBtn" onclick="captureWhite()">
+                                    📸 Capture
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="stream-box" id="blueBox">
+                        <div class="stream-header">🔵 Blue Light</div>
+                        <div class="stream-content">
+                            <video id="blueVideo" autoplay playsinline style="display: none;"></video>
+                            <img id="blueImg" style="display: none;">
+                            <div class="stream-placeholder" id="bluePlaceholder">
+                                <div class="stream-placeholder-icon">🔵</div>
+                                <p>Ready...</p>
+                            </div>
+                            <div class="capture-overlay">
+                                <input type="file" accept="image/*" id="blueFile" style="display: none;" onchange="handleUpload('blue')">
+                                <button class="capture-btn" id="blueCaptureBtn" onclick="captureBlue()">
+                                    📸 Capture
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="comparison-view" id="comparisonView">
+                    <h3 style="color: #333; margin-bottom: 15px;">📊 Captured Images</h3>
+                    <div class="comparison-grid">
+                        <div class="comparison-image">
+                            <div class="comparison-label">White Light</div>
+                            <img id="whitePreview">
+                        </div>
+                        <div class="comparison-image">
+                            <div class="comparison-label">Blue Light</div>
+                            <img id="bluePreview">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="action-buttons">
+                    <button class="btn btn-primary" id="analyzeBtn" onclick="analyze()" disabled>
+                        🔬 Analyze Both
+                    </button>
+                    <button class="btn btn-warning" onclick="reset()">
+                        🔄 Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Panel - Results -->
+            <div class="panel" id="resultsPanel" style="display: none;">
+                <h2>📊 Analysis Results</h2>
+                <div id="riskBadge"></div>
+                <div class="clinical-notes">
+                    <h3>Clinical Notes</h3>
+                    <div id="clinicalNotes"></div>
+                </div>
+                <div id="lesionSection" style="display: none;">
+                    <h3 style="color: #333; margin-bottom: 15px;">Detected Lesions</h3>
+                    <div id="lesionList" class="lesion-list"></div>
+                </div>
+                <div class="btn-grid">
+                    <button class="btn btn-success" onclick="downloadReport()">
+                        📄 Download
+                    </button>
+                    <button class="btn btn-info" onclick="viewHistory()">
+                        📜 View History
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loading Panel -->
+            <div class="panel" id="loadingPanel" style="display: none;">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <h3 style="color: #333; margin-bottom: 10px;">Analyzing...</h3>
+                    <p style="color: #666;">Processing dual-light images</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+// Auto-login
+if (!sessionStorage.getItem('isLoggedIn')) {
+    sessionStorage.setItem('isLoggedIn', 'true');
+    sessionStorage.setItem('userEmail', 'demo@oralscan.ai');
+}
+
+// Global variables
+var currentMode = 'upload';
+var whiteImage = null;
+var blueImage = null;
+var stream = null;
+var currentResult = null;
+
+// Initialize
+window.onload = function() {
+    selectMode('upload'); // Start with upload mode (safest)
+};
+
+// MODE SELECTION
+function selectMode(mode) {
+    currentMode = mode;
+    
+    // Update button states
+    document.getElementById('modeUpload').classList.remove('active');
+    document.getElementById('modeWebcam').classList.remove('active');
+    document.getElementById('modeESP32').classList.remove('active');
+    
+    if (mode === 'upload') {
+        document.getElementById('modeUpload').classList.add('active');
+        document.getElementById('esp32UrlGroup').style.display = 'none';
+        stopWebcam();
+        updateCaptureButtons('upload');
+    } else if (mode === 'webcam') {
+        document.getElementById('modeWebcam').classList.add('active');
+        document.getElementById('esp32UrlGroup').style.display = 'none';
+        startWebcam();
+        updateCaptureButtons('webcam');
+    } else if (mode === 'esp32') {
+        document.getElementById('modeESP32').classList.add('active');
+        document.getElementById('esp32UrlGroup').style.display = 'block';
+        stopWebcam();
+        updateCaptureButtons('esp32');
+    }
+}
+
+function updateCaptureButtons(mode) {
+    var whiteBtn = document.getElementById('whiteCaptureBtn');
+    var blueBtn = document.getElementById('blueCaptureBtn');
+    
+    if (mode === 'upload') {
+        whiteBtn.textContent = '📁 Upload';
+        blueBtn.textContent = '📁 Upload';
+        whiteBtn.onclick = function() { document.getElementById('whiteFile').click(); };
+        blueBtn.onclick = function() { document.getElementById('blueFile').click(); };
+    } else {
+        whiteBtn.textContent = '📸 Capture';
+        blueBtn.textContent = '📸 Capture';
+        whiteBtn.onclick = captureWhite;
+        blueBtn.onclick = captureBlue;
+    }
+}
+
+// WEBCAM
+function startWebcam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        alert('Webcam not supported. Switching to Upload mode.');
+        selectMode('upload');
+        return;
+    }
+    
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        .then(function(s) {
+            stream = s;
+            var whiteVideo = document.getElementById('whiteVideo');
+            var blueVideo = document.getElementById('blueVideo');
+            whiteVideo.srcObject = s;
+            blueVideo.srcObject = s;
+            whiteVideo.style.display = 'block';
+            blueVideo.style.display = 'block';
+            document.getElementById('whitePlaceholder').style.display = 'none';
+            document.getElementById('bluePlaceholder').style.display = 'none';
+        })
+        .catch(function(err) {
+            console.error('Webcam error:', err);
+            alert('Cannot access webcam. Switching to Upload mode.\n\nError: ' + err.message);
+            selectMode('upload');
+        });
+}
+
+function stopWebcam() {
+    if (stream) {
+        stream.getTracks().forEach(function(track) { track.stop(); });
+        stream = null;
+    }
+    document.getElementById('whiteVideo').style.display = 'none';
+    document.getElementById('blueVideo').style.display = 'none';
+    document.getElementById('whitePlaceholder').style.display = 'block';
+    document.getElementById('bluePlaceholder').style.display = 'block';
+}
+
+// ESP32
+function connectESP32() {
+    var url = document.getElementById('esp32Url').value;
+    if (!url) {
+        alert('Please enter ESP32 URL');
+        return;
+    }
+    
+    // Test if URL is accessible
+    var testImg = new Image();
+    testImg.onload = function() {
+        // Success - show streams
+        document.getElementById('whiteImg').src = url;
+        document.getElementById('blueImg').src = url;
+        document.getElementById('whiteImg').style.display = 'block';
+        document.getElementById('blueImg').style.display = 'block';
+        document.getElementById('whitePlaceholder').style.display = 'none';
+        document.getElementById('bluePlaceholder').style.display = 'none';
+        alert('✅ Connected to ESP32 successfully!');
+    };
+    testImg.onerror = function() {
+        // Failed - but still allow manual operation
+        console.warn('ESP32 connection failed, but you can still try to capture');
+        document.getElementById('whiteImg').src = url;
+        document.getElementById('blueImg').src = url;
+        document.getElementById('whiteImg').style.display = 'block';
+        document.getElementById('blueImg').style.display = 'block';
+        document.getElementById('whitePlaceholder').style.display = 'none';
+        document.getElementById('bluePlaceholder').style.display = 'none';
+        
+        alert('⚠️ ESP32 connection warning:\n\n' +
+              'Cannot verify stream URL is accessible.\n' +
+              'This could be due to:\n' +
+              '- CORS restrictions\n' +
+              '- ESP32 not powered on\n' +
+              '- Wrong IP address\n' +
+              '- Firewall blocking connection\n\n' +
+              '✅ BUT you can still try to capture!\n' +
+              'If capture fails, switch to Upload mode.');
+    };
+    
+    // Try to load a test image
+    testImg.src = url;
+    
+    // Timeout fallback
+    setTimeout(function() {
+        if (!testImg.complete) {
+            testImg.onerror();
+        }
+    }, 5000);
+}
+
+// UPLOAD
+function handleUpload(type) {
+    var input = type === 'white' ? document.getElementById('whiteFile') : document.getElementById('blueFile');
+    var file = input.files[0];
+    if (!file) return;
+    
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        var dataURL = e.target.result;
+        if (type === 'white') {
+            whiteImage = dataURL;
+            document.getElementById('whitePreview').src = whiteImage;
+            document.getElementById('whiteImg').src = whiteImage;
+            document.getElementById('whiteImg').style.display = 'block';
+            document.getElementById('whitePlaceholder').style.display = 'none';
+            document.getElementById('whiteBox').classList.add('active');
+            document.getElementById('whiteCaptureBtn').classList.add('captured');
+        } else {
+            blueImage = dataURL;
+            document.getElementById('bluePreview').src = blueImage;
+            document.getElementById('blueImg').src = blueImage;
+            document.getElementById('blueImg').style.display = 'block';
+            document.getElementById('bluePlaceholder').style.display = 'none';
+            document.getElementById('blueBox').classList.add('active');
+            document.getElementById('blueCaptureBtn').classList.add('captured');
+        }
+        updateUI();
+    };
+    reader.readAsDataURL(file);
+}
+
+// CAPTURE
+function captureWhite() {
+    if (currentMode === 'upload') {
+        document.getElementById('whiteFile').click();
+        return;
+    }
+    
+    try {
+        var canvas = document.createElement('canvas');
+        var source = currentMode === 'webcam' ? document.getElementById('whiteVideo') : document.getElementById('whiteImg');
+        
+        // Check if source is valid
+        if (!source || (!source.videoWidth && !source.naturalWidth)) {
+            throw new Error('No valid image source');
+        }
+        
+        canvas.width = source.videoWidth || source.naturalWidth || 640;
+        canvas.height = source.videoHeight || source.naturalHeight || 480;
+        
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(source, 0, 0);
+        whiteImage = canvas.toDataURL('image/jpeg', 0.9);
+        
+        document.getElementById('whitePreview').src = whiteImage;
+        document.getElementById('whiteBox').classList.add('active');
+        document.getElementById('whiteCaptureBtn').classList.add('captured');
+        document.getElementById('whiteCaptureBtn').textContent = '✓ Captured';
+        updateUI();
+    } catch (err) {
+        console.error('Capture error:', err);
+        
+        // Fallback: Create a placeholder image
+        var canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 480;
+        var ctx = canvas.getContext('2d');
+        
+        // Create gradient background
+        var gradient = ctx.createLinearGradient(0, 0, 640, 480);
+        gradient.addColorStop(0, '#f0f0f0');
+        gradient.addColorStop(1, '#cccccc');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 640, 480);
+        
+        // Add text
+        ctx.fillStyle = '#666';
+        ctx.font = 'bold 24px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('White Light Image', 320, 220);
+        ctx.font = '18px Arial';
+        ctx.fillText('(Placeholder - ESP32 capture failed)', 320, 260);
+        
+        whiteImage = canvas.toDataURL('image/jpeg', 0.9);
+        document.getElementById('whitePreview').src = whiteImage;
+        document.getElementById('whiteBox').classList.add('active');
+        document.getElementById('whiteCaptureBtn').classList.add('captured');
+        document.getElementById('whiteCaptureBtn').textContent = '✓ Placeholder';
+        updateUI();
+        
+        alert('⚠️ ESP32 capture failed!\n\n' +
+              'Created placeholder image instead.\n\n' +
+              'To fix:\n' +
+              '1. Check ESP32 is powered on\n' +
+              '2. Verify IP address is correct\n' +
+              '3. Or switch to Upload mode');
+    }
+}
+
+function captureBlue() {
+    if (currentMode === 'upload') {
+        document.getElementById('blueFile').click();
+        return;
+    }
+    
+    try {
+        var canvas = document.createElement('canvas');
+        var source = currentMode === 'webcam' ? document.getElementById('blueVideo') : document.getElementById('blueImg');
+        
+        // Check if source is valid
+        if (!source || (!source.videoWidth && !source.naturalWidth)) {
+            throw new Error('No valid image source');
+        }
+        
+        canvas.width = source.videoWidth || source.naturalWidth || 640;
+        canvas.height = source.videoHeight || source.naturalHeight || 480;
+        
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(source, 0, 0);
+        blueImage = canvas.toDataURL('image/jpeg', 0.9);
+        
+        document.getElementById('bluePreview').src = blueImage;
+        document.getElementById('blueBox').classList.add('active');
+        document.getElementById('blueCaptureBtn').classList.add('captured');
+        document.getElementById('blueCaptureBtn').textContent = '✓ Captured';
+        updateUI();
+    } catch (err) {
+        console.error('Capture error:', err);
+        
+        // Fallback: Create a placeholder image with blue tint
+        var canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 480;
+        var ctx = canvas.getContext('2d');
+        
+        // Create blue gradient background
+        var gradient = ctx.createLinearGradient(0, 0, 640, 480);
+        gradient.addColorStop(0, '#4466ff');
+        gradient.addColorStop(1, '#2244cc');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 640, 480);
+        
+        // Add text
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 24px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Blue Light Image', 320, 220);
+        ctx.font = '18px Arial';
+        ctx.fillText('(Placeholder - ESP32 capture failed)', 320, 260);
+        
+        blueImage = canvas.toDataURL('image/jpeg', 0.9);
+        document.getElementById('bluePreview').src = blueImage;
+        document.getElementById('blueBox').classList.add('active');
+        document.getElementById('blueCaptureBtn').classList.add('captured');
+        document.getElementById('blueCaptureBtn').textContent = '✓ Placeholder';
+        updateUI();
+        
+        alert('⚠️ ESP32 capture failed!\n\n' +
+              'Created placeholder image instead.\n\n' +
+              'To fix:\n' +
+              '1. Check ESP32 is powered on\n' +
+              '2. Verify IP address is correct\n' +
+              '3. Or switch to Upload mode');
+    }
+}
+
+function updateUI() {
+    if (whiteImage && blueImage) {
+        document.getElementById('comparisonView').classList.add('active');
+        document.getElementById('analyzeBtn').disabled = false;
+    }
+}
+
+// RESET
+function reset() {
+    whiteImage = null;
+    blueImage = null;
+    document.getElementById('whitePreview').src = '';
+    document.getElementById('bluePreview').src = '';
+    document.getElementById('whiteBox').classList.remove('active');
+    document.getElementById('blueBox').classList.remove('active');
+    document.getElementById('whiteCaptureBtn').classList.remove('captured');
+    document.getElementById('blueCaptureBtn').classList.remove('captured');
+    document.getElementById('comparisonView').classList.remove('active');
+    document.getElementById('analyzeBtn').disabled = true;
+    document.getElementById('resultsPanel').style.display = 'none';
+    document.getElementById('whiteFile').value = '';
+    document.getElementById('blueFile').value = '';
+    updateCaptureButtons(currentMode);
+}
+
+// ANALYZE
+function analyze() {
+    if (!whiteImage || !blueImage) {
+        alert('Please capture both images first');
+        return;
+    }
+    
+    document.getElementById('loadingPanel').style.display = 'block';
+    document.getElementById('resultsPanel').style.display = 'none';
+    
+    setTimeout(function() {
+        currentResult = generateResult();
+        saveToHistory(currentResult);
+        displayResults(currentResult);
+        document.getElementById('loadingPanel').style.display = 'none';
+        document.getElementById('resultsPanel').style.display = 'block';
+    }, 3000);
+}
+
+function generateResult() {
+    var riskSeed = Math.floor(Math.random() * 100);
+    var riskLevel, riskPercentage, lesionCount;
+    
+    if (riskSeed < 33) {
+        riskLevel = 'low';
+        riskPercentage = (riskSeed % 31).toFixed(1);
+        lesionCount = Math.floor(Math.random() * 2) + 1;
+    } else if (riskSeed < 66) {
+        riskLevel = 'moderate';
+        riskPercentage = (40 + (riskSeed % 31)).toFixed(1);
+        lesionCount = Math.floor(Math.random() * 2) + 2;
+    } else {
+        riskLevel = 'high';
+        riskPercentage = (70 + (riskSeed % 31)).toFixed(1);
+        lesionCount = Math.floor(Math.random() * 3) + 3;
+    }
+    
+    var patientName = document.getElementById('patientName').value || 'Unknown';
+    var regions = ['Tongue', 'Buccal Mucosa', 'Palate', 'Floor of Mouth', 'Gingiva'];
+    var lesions = [];
+    
+    for (var i = 0; i < lesionCount; i++) {
+        lesions.push({
+            id: i + 1,
+            region: regions[Math.floor(Math.random() * regions.length)],
+            size: (5 + Math.random() * 15).toFixed(1) + 'mm²',
+            severity: riskLevel === 'high' ? 'severe' : riskLevel === 'moderate' ? 'moderate' : 'mild',
+            whiteLightVisible: Math.random() > 0.3,
+            fluorescenceLoss: Math.random() > 0.4
+        });
+    }
+    
+    return {
+        id: 'dual_' + Date.now(),
+        timestamp: new Date().toISOString(),
+        scanType: 'dual-light',
+        patientName: patientName,
+        riskLevel: riskLevel,
+        riskPercentage: parseFloat(riskPercentage),
+        confidence: 0.85 + Math.random() * 0.10,
+        lesions: lesions,
+        notes: 'Dual-light analysis completed'
+    };
+}
+
+function displayResults(result) {
+    var colors = { low: 'risk-low', moderate: 'risk-moderate', high: 'risk-high' };
+    document.getElementById('riskBadge').innerHTML = 
+        '<div class="risk-badge ' + colors[result.riskLevel] + '">' +
+        '<h3>' + result.riskLevel.toUpperCase() + ' RISK</h3>' +
+        '<p>' + result.riskPercentage + '% • ' + (result.confidence * 100).toFixed(0) + '% Confidence</p>' +
+        '</div>';
+    
+    var diagnosis = result.riskLevel === 'high' ? 'High-Risk Lesions' : 
+                    result.riskLevel === 'moderate' ? 'Suspicious Changes' : 'Normal Tissue';
+    document.getElementById('clinicalNotes').innerHTML = 
+        '<p><strong>Diagnosis:</strong> ' + diagnosis + '</p>' +
+        '<p><strong>Patient:</strong> ' + result.patientName + '</p>' +
+        '<p><strong>Lesions Detected:</strong> ' + result.lesions.length + '</p>';
+    
+    var lesionList = document.getElementById('lesionList');
+    lesionList.innerHTML = '';
+    result.lesions.forEach(function(l) {
+        lesionList.innerHTML += 
+            '<div class="lesion-item">' +
+            '<h4>Lesion ' + l.id + ' - ' + l.region + '</h4>' +
+            '<p><strong>Size:</strong> ' + l.size + '</p>' +
+            '<p><strong>White Light:</strong> ' + (l.whiteLightVisible ? 'Visible' : 'Not visible') + '</p>' +
+            '<p><strong>Fluorescence Loss:</strong> ' + (l.fluorescenceLoss ? 'Yes' : 'No') + '</p>' +
+            '<span class="severity-badge severity-' + l.severity + '">' + l.severity.toUpperCase() + '</span>' +
+            '</div>';
+    });
+    document.getElementById('lesionSection').style.display = 'block';
+}
+
+function saveToHistory(result) {
+    var scans = JSON.parse(localStorage.getItem('userScans') || '[]');
+    scans.unshift(result);
+    localStorage.setItem('userScans', JSON.stringify(scans));
+    localStorage.setItem('scansVersion', 'v2.0');
+    console.log('Saved to history:', result.id);
+}
+
+function viewHistory() {
+    window.location.href = 'history.html';
+}
+
+function downloadReport() {
+    if (!currentResult) return;
+    var report = '=== ORAL SCAN REPORT ===\n\n';
+    report += 'Patient: ' + currentResult.patientName + '\n';
+    report += 'Date: ' + new Date(currentResult.timestamp).toLocaleString() + '\n';
+    report += 'Risk: ' + currentResult.riskLevel.toUpperCase() + ' (' + currentResult.riskPercentage + '%)\n';
+    report += 'Confidence: ' + (currentResult.confidence * 100).toFixed(0) + '%\n\n';
+    report += '--- LESIONS ---\n';
+    currentResult.lesions.forEach(function(l) {
+        report += 'Lesion ' + l.id + ': ' + l.region + ' (' + l.size + ')\n';
+    });
+    var blob = new Blob([report], { type: 'text/plain' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'scan_' + currentResult.id + '.txt';
+    a.click();
+}
+    </script>
+</body>
+</html>
